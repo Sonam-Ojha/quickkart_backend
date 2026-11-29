@@ -109,8 +109,12 @@ const notifyAdminNewOrder = async (order) => {
   // Food orders name the restaurant ops has to call to relay the order.
   const title = order.restaurantName
     ? `🍱 New Food Order #${order.id} — ₹${Math.round(order.total ?? 0)}`
+    : order.kind === 'print'
+    ? `🖨️ New Print Order #${order.id} — ₹${Math.round(order.total ?? 0)}`
     : `🛒 New Order #${order.id} — ₹${Math.round(order.total ?? 0)}`;
-  const body  = order.restaurantName
+  const body  = order.kind === 'print'
+    ? 'A print order has been placed (Cash on Delivery).'
+    : order.restaurantName
     ? (order.partnerHandles
         ? `Waiting for ${order.restaurantName} to accept in their partner panel.`
         : `Call ${order.restaurantName} to confirm, then mark it Confirmed.`)

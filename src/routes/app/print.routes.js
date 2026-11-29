@@ -161,6 +161,11 @@ router.post('/orders', authenticateCustomer, async (req, res) => {
       .offerOrder(order.id)
       .catch(err => console.error('[dispatch] print order:', err.message));
 
+    // Admin bell + new-order sound in the admin panel.
+    require('../../services/notification.service')
+      .notifyAdminNewOrder({ id: order.id, total, kind: 'print' })
+      .catch(err => console.error('[ADMIN NOTIF] print order:', err.message));
+
     return res.status(201).json({ ...order.toJSON(), payment_method });
   } catch (err) {
     await t.rollback();

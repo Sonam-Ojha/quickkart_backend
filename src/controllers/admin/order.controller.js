@@ -4,6 +4,8 @@ const Rider           = require('../../models/rider.model');
 const RiderOrderOffer = require('../../models/rider-order-offer.model');
 const dispatch        = require('../../services/rider-dispatch.service');
 const { notifyRiderNewOrder } = require('../../services/notification.service');
+const realtime        = require('../../services/realtime.service');
+const { Op }          = require('sequelize');
 
 const stats = async (req, res) => {
   try { res.json(await svc.getStats(req.query)); }
@@ -52,6 +54,10 @@ const assignRider = async (req, res) => {
       if (rider.status !== 'active') return res.status(400).json({ message: 'Rider is not active' });
 
       // Cancel any other pending offers on this order so only this rider sees it.
+      const others = await RiderOrderOffer.findAll({
+        where: { orderId: order.id, state: 'pending', riderId: { [Op.ne]: riderId } },
+        attributes: ['riderId'],
+      });
       await RiderOrderOffer.update(
         { state: 'expired', respondedAt: new Date() },
         { where: { orderId: order.id, state: 'pending' } }
@@ -70,11 +76,16 @@ const assignRider = async (req, res) => {
         ...dispatch.computePayout(order),
       });
 
-      // Fire-and-forget FCM
+      // Over the socket the rider app shows it at once; without this it only
+      // appeared on the app's 20-second fallback poll. FCM covers a closed app.
+      others.forEach(o => realtime.toRider(o.riderId, 'offer:gone', { orderId: order.id }));
+      realtime.toRider(riderId, 'offer:new', { orderId: order.id });
       notifyRiderNewOrder(riderId, order).catch(() => {});
 
     } else {
       // Unassign: cancel any open offers and clear rider from order.
+      const open = await RiderOrderOffer.findAll({ where: { orderId: order.id, state: 'pending' }, attributes: ['riderId'] });
+      open.forEach(o => realtime.toRider(o.riderId, 'offer:gone', { orderId: order.id }));
       await RiderOrderOffer.update(
         { state: 'expired', respondedAt: new Date() },
         { where: { orderId: order.id, state: 'pending' } }

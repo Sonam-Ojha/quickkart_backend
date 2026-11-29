@@ -7,7 +7,8 @@ const SupportTicket = sequelize.define('SupportTicket', {
   orderId:    { type: DataTypes.INTEGER, allowNull: true, field: 'order_id', references: { model: 'orders', key: 'id' } },
   subject:    { type: DataTypes.STRING(255), allowNull: true, field: 'subject' },
   category:   { type: DataTypes.ENUM('delivery','payment','product','account','other'), allowNull: false, defaultValue: 'other' },
-  status:     { type: DataTypes.ENUM('open','in_progress','resolved'), defaultValue: 'open' },
+  // resolved = we answered and believe it is done; closed = ops shut it, no reply expected.
+  status:     { type: DataTypes.ENUM('open','in_progress','resolved','closed'), defaultValue: 'open' },
 }, {
   tableName: 'support_tickets',
   timestamps: true,

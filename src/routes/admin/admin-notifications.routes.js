@@ -43,6 +43,27 @@ router.get('/', authenticate, requireAdmin, async (req, res) => {
   }
 });
 
+// GET /api/admin/admin-notifications/order-alerts?after=<id>
+// Cheap poll for the new-order sound: unread order alerts newer than `after`.
+// With no `after` it only returns the newest id, so a fresh page load does not
+// ring for orders that came in before it was opened.
+router.get('/order-alerts', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const after = parseInt(req.query.after, 10);
+    const latest = await AdminNotification.max('id', { where: { type: 'order' } }) || 0;
+    if (!Number.isInteger(after)) return res.json({ latestId: latest, alerts: [] });
+    const alerts = await AdminNotification.findAll({
+      where: { type: 'order', id: { [Op.gt]: after } },
+      attributes: ['id', 'title', 'body', 'sourceId', 'created_at'],
+      order: [['id', 'ASC']],
+      limit: 20,
+    });
+    res.json({ latestId: latest, alerts });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 // PATCH /api/admin/admin-notifications/:id/read
 router.patch('/:id/read', authenticate, requireAdmin, async (req, res) => {
   try {

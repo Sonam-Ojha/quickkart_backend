@@ -7,10 +7,14 @@ const SupportMessage = sequelize.define('SupportMessage', {
   senderType: { type: DataTypes.ENUM('user', 'admin'), allowNull: false, field: 'sender_type' },
   senderId:   { type: DataTypes.INTEGER, allowNull: false, field: 'sender_id' },
   message:    { type: DataTypes.TEXT, allowNull: false },
-  createdAt:  { type: DataTypes.DATE, field: 'created_at' },
+  createdAt:  { type: DataTypes.DATE, field: 'created_at', defaultValue: DataTypes.NOW },
 }, {
   tableName: 'support_messages',
-  timestamps: false,
+  // Sequelize fills created_at on insert. Without this the column stayed NULL and
+  // every message rendered as 01 Jan 1970 in the admin panel.
+  timestamps: true,
+  createdAt: 'created_at',
+  updatedAt: false,
 });
 
 const SupportTicket = require('./support-ticket.model');

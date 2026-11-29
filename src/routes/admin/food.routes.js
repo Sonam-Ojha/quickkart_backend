@@ -36,6 +36,10 @@ router.delete('/restaurants/:id', handle(async (req, res) => {
 
 // ── Partner staff logins (mobile + password) ──
 const partner = require('../../services/partner.service');
+// All restaurants' logins together (Admin Users page).
+router.get('/staff', handle(async (req, res) => {
+  res.json({ staff: await partner.listAllStaff() });
+}));
 router.get('/restaurants/:id/staff', handle(async (req, res) => {
   res.json({ staff: await partner.listStaff(req.params.id) });
 }, 500));

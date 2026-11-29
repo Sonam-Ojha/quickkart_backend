@@ -32,6 +32,13 @@ const checkPassword = (p) => {
 const listStaff = (restaurantId) =>
   RestaurantStaff.findAll({ where: { restaurantId }, order: [['id', 'ASC']] });
 
+// Every restaurant's logins in one list, for the Admin Users page.
+const listAllStaff = () =>
+  RestaurantStaff.findAll({
+    include: [{ model: Restaurant, as: 'restaurant', attributes: ['id', 'name'] }],
+    order: [['created_at', 'DESC']],
+  });
+
 const createStaff = async (restaurantId, { name, mobile, password }) => {
   if (!(await Restaurant.findByPk(restaurantId))) throw fail('Restaurant not found', 404);
   if (!name?.trim()) throw fail('Name is required');
@@ -395,7 +402,7 @@ const startAcceptAlerts = (ms = 60_000) => {
 };
 
 module.exports = {
-  listStaff, createStaff, updateStaff, deleteStaff, hasActiveStaff,
+  listStaff, listAllStaff, createStaff, updateStaff, deleteStaff, hasActiveStaff,
   login, getRestaurant, updateRestaurant,
   listOrders, getOrder, accept, startPreparing, markReady, reject,
   earnings, dashboard, alertSlowAccepts, startAcceptAlerts,

@@ -5,13 +5,14 @@ const User  = require('../models/user.model');
 const Order = require('../models/order.model');
 
 const getStats = async () => {
-  const [total, open, in_progress, resolved] = await Promise.all([
+  const [total, open, in_progress, resolved, closed] = await Promise.all([
     SupportTicket.count(),
     SupportTicket.count({ where: { status: 'open' } }),
     SupportTicket.count({ where: { status: 'in_progress' } }),
     SupportTicket.count({ where: { status: 'resolved' } }),
+    SupportTicket.count({ where: { status: 'closed' } }),
   ]);
-  return { total, open, in_progress, resolved };
+  return { total, open, in_progress, resolved, closed };
 };
 
 const list = async ({ status, category, search, page = 1, limit = 15 } = {}) => {
@@ -59,7 +60,7 @@ const getTicket = async (id) => {
 };
 
 const updateStatus = async (id, status) => {
-  const valid = ['open', 'in_progress', 'resolved'];
+  const valid = ['open', 'in_progress', 'resolved', 'closed'];
   if (!valid.includes(status)) throw new Error('Invalid status');
   const ticket = await SupportTicket.findByPk(id);
   if (!ticket) throw new Error('Ticket not found');
@@ -71,6 +72,7 @@ const reply = async (id, adminId, message) => {
   if (!message?.trim()) throw new Error('Message is required');
   const ticket = await SupportTicket.findByPk(id);
   if (!ticket) throw new Error('Ticket not found');
+  if (ticket.status === 'closed') throw new Error('Ticket is closed');
   const msg = await SupportMessage.create({ ticketId: id, senderType: 'admin', senderId: adminId, message: message.trim() });
   if (ticket.status === 'open') await ticket.update({ status: 'in_progress' });
   return msg;

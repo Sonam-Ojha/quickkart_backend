@@ -74,13 +74,16 @@ const sendMessage = async (req, res) => {
     if (!message?.trim()) return res.status(400).json({ message: 'Message is required' });
     const ticket = await SupportTicket.findOne({ where: { id: req.params.id, customerId: req.user.id } });
     if (!ticket) return res.status(404).json({ message: 'Ticket not found' });
-    if (ticket.status === 'resolved') return res.status(400).json({ message: 'Ticket is resolved' });
+    // Closed is final — ops shut it. Resolved only means we answered, so a customer
+    // writing back reopens the ticket instead of hitting a dead end.
+    if (ticket.status === 'closed') return res.status(400).json({ message: 'This ticket is closed. Please raise a new one.' });
     const msg = await SupportMessage.create({
       ticketId: ticket.id,
       senderType: 'user',
       senderId: req.user.id,
       message: message.trim(),
     });
+    if (ticket.status === 'resolved') await ticket.update({ status: 'in_progress' });
     res.status(201).json({ message: msg });
     // Notify admins async
     const user = await User.findByPk(req.user.id, { attributes: ['name', 'mobile'] });
