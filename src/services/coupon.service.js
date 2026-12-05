@@ -97,8 +97,13 @@ async function listForCustomer(userId) {
 const list = async ({ search, status } = {}) => {
   const where = {};
   if (search) where.code = { [Op.like]: `%${search.toUpperCase()}%` };
-  if (status === 'active')   where.isActive = true;
-  if (status === 'inactive') where.isActive = false;
+  const now = new Date();
+  if (status === 'active') {
+    Object.assign(where, { isActive: true, validFrom: { [Op.lte]: now }, validTo: { [Op.gte]: now } });
+  }
+  if (status === 'inactive') {
+    where[Op.or] = [{ isActive: false }, { validFrom: { [Op.gt]: now } }, { validTo: { [Op.lt]: now } }];
+  }
   return Coupon.findAll({ where, order: [['created_at', 'DESC']] });
 };
 

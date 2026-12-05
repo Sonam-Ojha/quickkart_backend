@@ -1,4 +1,4 @@
-const { Op } = require('sequelize');
+const { Op, fn, col } = require('sequelize');
 const User = require('../models/user.model');
 const AccountDeletion = require('../models/account-deletion.model');
 
@@ -16,17 +16,28 @@ const listCustomers = async ({ search, status, page = 1, limit = 20 } = {}) => {
   }
 
   if (status === 'active')  where.isActive = true;
-  if (status === 'blocked') where.isActive = false;
+  if (status === 'blocked') where.isActive = { [Op.or]: [false, null] };
 
   const offset = (page - 1) * limit;
 
-  const { count, rows } = await User.findAndCountAll({
+  const [{ count, rows }, statusCounts] = await Promise.all([User.findAndCountAll({
     where,
     attributes: ['id', 'name', 'email', 'mobile', 'avatar', 'walletBalance', 'referralCode', 'isActive', 'created_at'],
     order: [['created_at', 'DESC']],
     limit,
     offset,
-  });
+  }), User.findAll({
+    where: { role: 'user' },
+    attributes: ['isActive', [fn('COUNT', col('id')), 'count']],
+    group: ['is_active'],
+    raw: true,
+  })]);
+  const stats = { total: 0, active: 0, blocked: 0 };
+  for (const bucket of statusCounts) {
+    const size = Number(bucket.count);
+    stats.total += size;
+    stats[Number(bucket.isActive) === 1 ? 'active' : 'blocked'] += size;
+  }
 
   // Fetch deletion requests for this page of customers in one query
   const userIds = rows.map(r => r.id);
@@ -44,7 +55,7 @@ const listCustomers = async ({ search, status, page = 1, limit = 20 } = {}) => {
     deletionStatus: deletionMap.get(r.id) ?? null,
   }));
 
-  return { customers, total: count, page: Number(page), pages: Math.ceil(count / limit) };
+  return { customers, total: count, page: Number(page), pages: Math.ceil(count / limit), stats };
 };
 
 const getCustomer = async (id) => {
