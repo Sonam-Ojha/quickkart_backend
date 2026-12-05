@@ -25,18 +25,21 @@ const list = async ({ status, type, search, page = 1, limit = 15 } = {}) => {
   if (ORDER_TYPES.includes(type)) where.orderType = type;
 
   // Push search into the SQL query so pagination metadata is correct
-  const customerWhere = {};
-  if (search) {
-    const q = `%${search}%`;
-    customerWhere[Op.or] = [
-      { name:   { [Op.like]: q } },
-      { email:  { [Op.like]: q } },
-      { mobile: { [Op.like]: q } },
+  const term = typeof search === 'string' ? search.trim() : '';
+  const orderId = Number(term.replace(/^#\s*/, ''));
+  const validOrderId = Number.isInteger(orderId) && orderId > 0 && orderId <= 2147483647;
+  if (/^#\s*\d+$/.test(term)) {
+    where.id = validOrderId ? orderId : 0;
+  } else if (/^\d+$/.test(term)) {
+    where[Op.or] = [{ '$customer.mobile$': term }];
+    if (validOrderId) where[Op.or].push({ id: orderId });
+  } else if (term) {
+    const pattern = `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+    where[Op.or] = [
+      { '$customer.name$':   { [Op.like]: pattern } },
+      { '$customer.email$':  { [Op.like]: pattern } },
+      { '$customer.mobile$': { [Op.like]: pattern } },
     ];
-  }
-  // Also allow searching by order ID directly
-  if (search && /^\d+$/.test(search)) {
-    where[Op.or] = [{ id: parseInt(search) }];
   }
 
   const offset = (page - 1) * limit;
@@ -44,7 +47,7 @@ const list = async ({ status, type, search, page = 1, limit = 15 } = {}) => {
   const { count, rows } = await Order.findAndCountAll({
     where,
     include: [
-      { model: User,      as: 'customer', attributes: CUSTOMER_ATTRS, where: Object.keys(customerWhere).length ? customerWhere : undefined, required: Object.keys(customerWhere).length > 0 },
+      { model: User,      as: 'customer', attributes: CUSTOMER_ATTRS },
       { model: DarkStore, as: 'store',    attributes: STORE_ATTRS },
       { model: Rider,     as: 'rider',    attributes: RIDER_ATTRS, required: false },
       { model: Restaurant, as: 'restaurant', attributes: RESTAURANT_ATTRS, required: false },

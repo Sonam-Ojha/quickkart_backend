@@ -19,6 +19,15 @@ const { storeForDelivery, storeCatalog, NOT_SERVICEABLE } = require('../../servi
 const checkout = require('../../services/checkout-payment.service');
 const walletCheckout = require('../../services/wallet-checkout.service');
 
+const CUSTOMER_CANCELLATION_WINDOW_MS = 24 * 60 * 60 * 1000;
+const CUSTOMER_CANCELLABLE_STATUSES = ['pending', 'confirmed', 'preparing'];
+
+function customerCancellationDeadline(order) {
+  if (!order.created_at || !CUSTOMER_CANCELLABLE_STATUSES.includes(order.status) || order.pickedAt) return null;
+  const deadline = new Date(order.created_at).getTime() + CUSTOMER_CANCELLATION_WINDOW_MS;
+  return deadline > Date.now() ? new Date(deadline).toISOString() : null;
+}
+
 const list = async (req, res) => {
   try {
     const orders = await Order.findAll({
@@ -162,7 +171,7 @@ const place = async (req, res) => {
         const pid   = i.product_id ?? i.id;
         const price = priceMap[pid];
         const qty   = i.qty ?? 1;
-        return { orderId: order.id, productId: pid, quantity: qty, unitPrice: price, total: price * qty }; // price already in rupees
+        return { orderId: order.id, productId: pid, itemName: productNameMap.get(Number(pid))?.slice(0, 120), quantity: qty, unitPrice: price, total: price * qty }; // price already in rupees
       }),
       { transaction: t },
     );
@@ -236,7 +245,7 @@ const getById = async (req, res) => {
     const order = await Order.findOne({
       where: { id: req.params.id, customerId: req.user.id },
       include: [
-        { model: OrderItem, as: 'items', include: [{ model: Product, as: 'product', attributes: ['id', 'name', 'image_url', 'unit'] }] },
+        { model: OrderItem, as: 'items', include: [{ model: Product, as: 'product', attributes: ['id', 'name', 'imageUrl', 'unit'], required: false }] },
         { model: Restaurant, as: 'restaurant', attributes: ['id', 'name', 'imageUrl'], required: false },
         { model: OrderTimeline, as: 'timeline' },
         { model: Rider, as: 'rider', attributes: ['id', 'name', 'mobile', 'vehicleType', 'vehicleNumber', 'rating', 'currentLat', 'currentLng', 'locationUpdatedAt'], required: false },
@@ -244,7 +253,7 @@ const getById = async (req, res) => {
       ],
     });
     if (!order) return res.status(404).json({ message: 'Order not found' });
-    return res.json(order);
+    return res.json({ ...order.toJSON(), cancelAvailableUntil: customerCancellationDeadline(order) });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
@@ -259,7 +268,7 @@ const cancel = async (req, res) => {
       });
       if (!current) throw checkout.fail('Order not found', 404);
       if (current.status === 'cancelled') return current;
-      if (!['pending', 'confirmed', 'preparing'].includes(current.status))
+      if (!customerCancellationDeadline(current))
         throw checkout.fail('Order cannot be cancelled at this stage');
       await walletCheckout.refund(current, transaction);
       await couponService.releaseForOrder(current.id, transaction);
