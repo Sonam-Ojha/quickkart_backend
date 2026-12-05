@@ -14,6 +14,17 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const startOfDay = (v) => (typeof v === 'string' && DATE_ONLY.test(v) ? `${v}T00:00:00.000+05:30` : v);
 const endOfDay   = (v) => (typeof v === 'string' && DATE_ONLY.test(v) ? `${v}T23:59:59.999+05:30` : v);
 
+function validateCoupon({ code, type, value, validFrom, validTo }) {
+  if (!code || code.length > 30) throw new Error('Coupon code must contain 1–30 characters');
+  if (!['flat', 'percent'].includes(type)) throw new Error('type must be flat or percent');
+  if (!Number.isSafeInteger(Number(value)) || Number(value) < 1) throw new Error('Discount must be a positive whole number in the stored unit');
+  if (type === 'percent' && Number(value) > 100) throw new Error('Percent value must be 1–100');
+  const from = new Date(validFrom).getTime();
+  const to = new Date(validTo).getTime();
+  if (!validFrom || !validTo || !Number.isFinite(from) || !Number.isFinite(to)) throw new Error('Valid from and valid to dates are required');
+  if (to < from) throw new Error('Valid to date must be on or after valid from');
+}
+
 function discountFor(coupon, subtotal) {
   const raw = coupon.type === 'flat'
     ? rupees(coupon.value)
@@ -109,20 +120,31 @@ const list = async ({ search, status } = {}) => {
 
 const create = async (data) => {
   const { code, type, value, maxDiscount, minOrder, usageLimit, perUserLimit, validFrom, validTo, isActive } = data;
-  if (!code || !type || !value || !validFrom || !validTo) throw new Error('code, type, value, validFrom, validTo are required');
-  if (!['flat', 'percent'].includes(type)) throw new Error('type must be flat or percent');
-  if (type === 'percent' && (value < 1 || value > 100)) throw new Error('Percent value must be 1–100');
-  const exists = await Coupon.findOne({ where: { code: code.toUpperCase() } });
+  const normalized = normalizeCode(code);
+  const from = startOfDay(validFrom);
+  const to = endOfDay(validTo);
+  validateCoupon({ code: normalized, type, value, validFrom: from, validTo: to });
+  const exists = await Coupon.findOne({ where: { code: normalized } });
   if (exists) throw new Error('Coupon code already exists');
-  return Coupon.create({ code: code.toUpperCase(), type, value, maxDiscount, minOrder, usageLimit, perUserLimit, validFrom: startOfDay(validFrom), validTo: endOfDay(validTo), isActive });
+  return Coupon.create({ code: normalized, type, value, maxDiscount, minOrder, usageLimit, perUserLimit, validFrom: from, validTo: to, isActive });
 };
 
 const update = async (id, data) => {
   const coupon = await Coupon.findByPk(id);
   if (!coupon) throw new Error('Coupon not found');
   const { code, type, value, maxDiscount, minOrder, usageLimit, perUserLimit, validFrom, validTo, isActive } = data;
+  const normalized = code === undefined ? coupon.code : normalizeCode(code);
+  const from = validFrom === undefined ? coupon.validFrom : startOfDay(validFrom);
+  const to = validTo === undefined ? coupon.validTo : endOfDay(validTo);
+  validateCoupon({
+    code: normalized,
+    type: type === undefined ? coupon.type : type,
+    value: value === undefined ? coupon.value : value,
+    validFrom: from,
+    validTo: to,
+  });
   await coupon.update({
-    code: code ? code.toUpperCase() : undefined,
+    code: code === undefined ? undefined : normalized,
     type, value, maxDiscount, minOrder, usageLimit, perUserLimit,
     validFrom: startOfDay(validFrom), validTo: endOfDay(validTo), isActive,
   });
