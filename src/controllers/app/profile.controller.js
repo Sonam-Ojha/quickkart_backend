@@ -22,18 +22,19 @@ const update = async (req, res) => {
     const { name, email } = req.body;
     if (!name || !name.trim()) return res.status(400).json({ message: 'Name is required' });
 
-    // Email is required for every customer account, same as the name.
-    const cleanEmail = email?.trim().toLowerCase() ?? '';
-    if (!cleanEmail) return res.status(400).json({ message: 'Email is required' });
-    if (!EMAIL_RE.test(cleanEmail)) return res.status(400).json({ message: 'Enter a valid email address' });
+    // Email is optional: blank clears it, anything else must look like an email.
+    const cleanEmail = email?.trim().toLowerCase() || null;
+    if (cleanEmail && !EMAIL_RE.test(cleanEmail)) return res.status(400).json({ message: 'Enter a valid email address' });
 
     const user = await User.findByPk(req.user.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
     // Pass fields array so Sequelize only validates name & email,
     // not password (OTP users have password: null)
+    // Email left out of the request → keep whatever is saved.
+    const fields = email === undefined ? ['name'] : ['name', 'email'];
     await user.update(
       { name: name.trim(), email: cleanEmail },
-      { fields: ['name', 'email'], validate: false },
+      { fields, validate: false },
     );
     return res.json({ id: user.id, name: user.name, email: user.email, phone: user.mobile });
   } catch (err) {
