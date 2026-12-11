@@ -10,7 +10,7 @@ const Banner = sequelize.define('Banner', {
   mobileImage: { type: DataTypes.STRING(500), allowNull: true, field: 'mobile_image' },
   // Where the banner is shown: customer website, mobile app, or both.
   platform:    { type: DataTypes.ENUM('both', 'web', 'app'), allowNull: false, defaultValue: 'both' },
-  section:     { type: DataTypes.ENUM('hero', 'promo'), defaultValue: 'hero' },
+  section:     { type: DataTypes.ENUM('hero', 'promo', 'order_tracking'), defaultValue: 'hero' },
   emoji:       { type: DataTypes.STRING(20), allowNull: true },
   bgType: {
     type: DataTypes.ENUM(
